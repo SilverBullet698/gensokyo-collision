@@ -33,25 +33,12 @@
 .room-row input{flex:1;min-width:0;width:100%;background:#101a25;color:#fff;border:1px solid #52697a;border-radius:5px;padding:7px;font:inherit}
 .room-row strong{flex:1;color:#ffdfa0;font:700 19px ui-monospace,monospace;letter-spacing:.08em}
 .online-panel button{padding:5px 9px}.online-panel button:focus-visible,.room-row input:focus-visible{outline:2px solid #8fd8dc}
-.online-panel{grid-column:1/-1;background:#182330;border:1px solid #48596a;padding:10px;display:grid;gap:8px;border-radius:8px}
-#onlineStatus{font-size:13px;color:#cfe8f0}.room-row{display:flex;gap:6px;align-items:center}
-.room-row input{flex:1;min-width:0;width:100%;background:#101a25;color:#fff;border:1px solid #52697a;border-radius:5px;padding:7px;font:inherit}
-.room-row strong{flex:1;color:#ffdfa0;font:700 19px ui-monospace,monospace;letter-spacing:.08em}
-.online-panel button{padding:5px 9px}.online-panel button:focus-visible,.room-row input:focus-visible{outline:2px solid #8fd8dc}
 </style></head><body>
 <header><div class="logo"><span class="seal" aria-hidden="true">☯</span><h1>幻想乡碰碰结界</h1></div><div class="tools"><button id="sound">音效关</button><button id="help">玩法说明</button></div></header>
 <main><div class="layout"><section class="panel"><div class="boardHead"><div><h2 id="arenaTitle">雾之湖</h2><p id="mapRule" class="quiet"></p></div><span id="turn" class="quiet"></span></div><div class="stage"><canvas id="arena" width="1000" height="612" tabindex="0" aria-label="对战战场。左右键调整方向，上下键调整力度，空格发射。"></canvas></div><div class="boardFoot" aria-live="polite"><strong id="prompt"></strong><p id="report"></p><p id="skillNote"></p></div></section>
-<aside><div class="asideHead"><h2>出战编队</h2><span class="quiet" id="wins"></span></div><div class="actionArea"><label class="config">模式<select id="mode"><option value="local">玩家对玩家（同屏）</option><option value="solo">玩家对电脑</option><option value="online">异地双人联机</option><option value="online">异地双人联机</option></select></label><label class="config">难度<select id="level"><option value="normal">普通</option><option value="hard">困难</option></select></label><label class="config">地图<select id="map"></select></label><section id="onlinePanel" class="online-panel" aria-label="异地联机房间" hidden>
+<aside><div class="asideHead"><h2>出战编队</h2><span class="quiet" id="wins"></span></div><div class="actionArea"><label class="config">模式<select id="mode"><option value="local">玩家对玩家（同屏）</option><option value="solo">玩家对电脑</option><option value="online">异地双人联机</option></select></label><label class="config">难度<select id="level"><option value="normal">普通</option><option value="hard">困难</option></select></label><label class="config">地图<select id="map"></select></label><section id="onlinePanel" class="online-panel" aria-label="异地联机房间" hidden>
     <p id="onlineStatus" role="status"></p>
-    <button id="createRoom" type="button">创建房间</button>
-    <form id="joinForm" class="room-row">
-      <input id="roomInput" aria-label="好友房间码" placeholder="8 位房间码" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      <button type="submit">加入</button>
-    </form>
-    <div id="roomInvite" class="room-row" hidden><strong id="roomCodeDisplay"></strong><button id="copyInvite" type="button">复制邀请链接</button></div>
-    <button id="leaveRoom" type="button" hidden>离开房间</button>
-  </section><section id="onlinePanel" class="online-panel" aria-label="异地联机房间" hidden>
-    <p id="onlineStatus" role="status"></p>
+    <button id="quickMatch" class="primary" type="button">在线匹配</button>
     <button id="createRoom" type="button">创建房间</button>
     <form id="joinForm" class="room-row">
       <input id="roomInput" aria-label="好友房间码" placeholder="8 位房间码" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false">
@@ -524,16 +511,18 @@ function paintEffect(fx){
 
 const ONLINE_VERSION = 1;
 const ROOM_PREFIX = 'gensokyo-collision-v1-';
+const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v1';
 const roomPattern = /^[A-Z2-9]{8}$/;
 const net = {
   role:null, peer:null, connection:null, open:false, ready:false, joined:false,
-  room:'', status:'创建房间，或输入好友的房间码。', timer:null, generation:0,
-  shotPending:false, snapshotAt:0
+  room:'', status:'在线匹配，或邀请好友对战。', timer:null, generation:0,
+  shotPending:false, snapshotAt:0, matching:false, searchEnds:0, hostReady:false
 };
 const online=()=>$('mode').value==='online';
 const guest=()=>online()&&net.role==='guest';
 const localSide=()=>net.role==='host'?0:1;
-const canEditRoster=i=>state==='lobby'&&(!online()||(net.role!==null&&side(units[i])===localSide()));
+const canEditRoster=i=>state==='lobby'&&(!online()||
+  (net.role!==null&&(!net.matching||net.joined)&&side(units[i])===localSide()));
 
 function newRoomCode(){
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -543,19 +532,26 @@ function showNetwork(){
   $('onlinePanel').hidden=!online();
   if(!online())return;
   const busy=net.role!==null;
-  $('onlineStatus').textContent=net.status;
+  $('onlineStatus').textContent=net.matching&&net.open&&state!=='lobby'
+    ? (state==='end'?'对局已结束。':'已匹配 · 对战进行中')
+    : net.status;
+  $('quickMatch').hidden=busy;
   $('createRoom').hidden=busy;
   $('joinForm').hidden=busy;
   $('leaveRoom').hidden=!busy;
+  $('leaveRoom').textContent=net.matching&&!net.open?'取消匹配':'离开房间';
   $('roomInvite').hidden=!(net.role==='host'&&net.room&&net.peer?.open);
   $('roomCodeDisplay').textContent=net.room;
   $('mode').disabled=busy||state!=='lobby';
   $('map').disabled=guest()||state!=='lobby';
-  $('mainAction').textContent=state==='lobby'
+  const ownReady=guest()?net.ready:net.hostReady;
+  $('mainAction').textContent=state==='lobby'&&net.matching
+    ? (ownReady?'取消准备':'准备对战')
+    : state==='lobby'
     ? guest()?(net.ready?'取消准备':'准备对战'):'开始联机对战'
     : state==='end'?'返回联机房间':'联机对战中';
   $('mainAction').disabled=!net.open||state==='motion'||state==='aim'||
-    (net.role==='host'&&state==='lobby'&&!net.ready)||(guest()&&state==='end');
+    (net.role==='host'&&state==='lobby'&&!net.matching&&!net.ready)||(guest()&&state==='end');
 }
 function networkStatus(message){net.status=message;showNetwork()}
 function closeNetwork(message='已离开房间。'){
@@ -563,22 +559,27 @@ function closeNetwork(message='已离开房间。'){
   clearTimeout(net.timer);
   const oldPeer=net.peer;
   Object.assign(net,{role:null,peer:null,connection:null,open:false,ready:false,
-    joined:false,room:'',status:message,shotPending:false,snapshotAt:0});
+    joined:false,room:'',status:message,shotPending:false,snapshotAt:0,
+    matching:false,searchEnds:0,hostReady:false});
   oldPeer?.destroy();
   if($('modal').open)$('modal').close();
   boardSetup();
 }
-function connectRoom(role,code){
-  if(net.role)return;
+function supportsOnline(){
   if(typeof Peer!=='function'||!window.RTCPeerConnection){
     networkStatus('当前浏览器无法启用联机，请在新版 Chrome、Edge 或 Firefox 中打开。');
-    return;
+    return false;
   }
+  return true;
+}
+const peerOptions=()=>({secure:location.protocol==='https:'||location.protocol==='file:'});
+function connectRoom(role,code){
+  if(net.role||!supportsOnline())return;
   const generation=++net.generation;
   Object.assign(net,{role,room:code,ready:false,status:role==='host'?'正在创建房间…':'正在连接好友…'});
   refresh();
   const fail=message=>{if(generation===net.generation)closeNetwork(message)};
-  const options={secure:location.protocol==='https:'||location.protocol==='file:'};
+  const options=peerOptions();
   const peer=net.peer=role==='host'?new Peer(ROOM_PREFIX+code,options):new Peer(options);
   net.timer=setTimeout(()=>fail('连接超时。请检查房间码和网络后重试。'),22000);
 
@@ -613,20 +614,81 @@ function connectRoom(role,code){
   });
   peer.on('disconnected',()=>{if(!net.open)fail('联机服务已断开，请重新创建或加入房间。')});
 }
-function acceptConnection(connection,generation){
+function startMatchSearch(){
+  if(net.role||!supportsOnline())return;
+  net.matching=true;net.searchEnds=Date.now()+120000;
+  tryMatch('host');
+}
+function tryMatch(role){
+  if(Date.now()>=net.searchEnds){
+    closeNetwork('暂未匹配到在线对手，可以再试一次。');return;
+  }
+  const generation=++net.generation;
+  clearTimeout(net.timer);
+  net.peer?.destroy();
+  Object.assign(net,{role,peer:null,connection:null,open:false,joined:false,ready:false,hostReady:false,
+    status:'正在寻找在线玩家…'});
+  refresh();
+  const stillSearching=()=>generation===net.generation&&!net.open;
+  const retry=next=>{
+    if(!stillSearching())return;
+    const retryGeneration=++net.generation;
+    clearTimeout(net.timer);
+    net.peer?.destroy();net.peer=null;net.connection=null;
+    net.timer=setTimeout(()=>{
+      if(retryGeneration===net.generation)tryMatch(next);
+    },next==='guest'?80:350+Math.random()*650);
+  };
+  const quickFailure=()=>retry('host');
+  const options=peerOptions();
+  const peer=net.peer=role==='host'?new Peer(MATCH_PEER_ID,options):new Peer(options);
+  net.timer=setTimeout(quickFailure,16000);
+  peer.on('open',()=>{
+    if(!stillSearching())return;
+    clearTimeout(net.timer);
+    if(role==='guest'){
+      acceptConnection(peer.connect(MATCH_PEER_ID,{
+        reliable:true,serialization:'json',metadata:{version:ONLINE_VERSION,match:true}
+      }),generation,quickFailure);
+    }else{
+      net.timer=setTimeout(()=>{
+        if(stillSearching())closeNetwork('暂未匹配到在线对手，可以再试一次。');
+      },Math.max(0,net.searchEnds-Date.now()));
+    }
+  });
+  peer.on('connection',connection=>{
+    if(!stillSearching()||role!=='host'||net.connection||
+      connection.metadata?.version!==ONLINE_VERSION||connection.metadata?.match!==true){
+      connection.close();return;
+    }
+    acceptConnection(connection,generation,quickFailure);
+  });
+  peer.on('error',error=>{
+    if(!stillSearching())return;
+    if(role==='host'&&error.type==='unavailable-id')retry('guest');
+    else quickFailure();
+  });
+  peer.on('disconnected',quickFailure);
+}
+function acceptConnection(connection,generation,retry=null){
   net.connection=connection;
   clearTimeout(net.timer);
   net.timer=setTimeout(()=>{
-    if(generation===net.generation&&!net.open)closeNetwork('未能建立游戏连接，请检查双方网络后重试。');
-  },20000);
+    if(generation!==net.generation||net.open)return;
+    if(retry)retry();
+    else closeNetwork('未能建立游戏连接，请检查双方网络后重试。');
+  },retry?7000:20000);
   connection.on('open',()=>{
     if(generation!==net.generation)return;
     clearTimeout(net.timer);
     net.open=true;
-    networkStatus(net.role==='host'?'好友已加入，等待对方准备。':'已连接。调整红方编队后点击准备。');
+    networkStatus(net.matching?'已匹配到对手。双方准备后自动开局。':
+      net.role==='host'?'好友已加入，等待对方准备。':'已连接。调整红方编队后点击准备。');
     if(net.role==='host'){
       net.joined=true;
       sendSnapshot(true);
+    }else if(net.matching){
+      transmit({type:'match-confirm'});
     }
     refresh();
   });
@@ -634,10 +696,14 @@ function acceptConnection(connection,generation){
     if(generation===net.generation&&data&&typeof data==='object')receiveOnline(data);
   });
   connection.on('close',()=>{
-    if(generation===net.generation)closeNetwork('好友已断开连接，对局已结束。可以重新建房。');
+    if(generation!==net.generation)return;
+    if(retry&&!net.open)retry();
+    else closeNetwork('对手已断开连接。可以重新匹配或创建房间。');
   });
   connection.on('error',()=>{
-    if(generation===net.generation)closeNetwork('游戏连接中断，请重新加入。');
+    if(generation!==net.generation)return;
+    if(retry&&!net.open)retry();
+    else closeNetwork('游戏连接中断，请重新加入。');
   });
 }
 function transmit(packet){
@@ -651,22 +717,25 @@ function sendSnapshot(forceSend=false,now=performance.now()){
   if(!forceSend&&(net.connection.dataChannel?.bufferedAmount||0)>65536)return;
   net.snapshotAt=now;
   transmit({type:'snapshot',state,units,seats,turn,selected,extraSeat,activeSeat:active?.seat??null,
-    counter,chain,message,skillNote,effects,map:$('map').value,ready:net.ready});
+    counter,chain,message,skillNote,effects,map:$('map').value,ready:net.ready,hostReady:net.hostReady});
 }
 function receiveOnline(data){
   if(data.type==='version'){closeNetwork('双方版本不同，请都刷新页面后再联机。');return}
   if(net.role==='host'){
-    if(data.type==='roster'&&state==='lobby'&&Array.isArray(data.seats)&&
+    if(data.type==='match-confirm'&&net.matching){
+      // Reuse the broker ID for the next pair after both peers have opened the channel.
+      if(!net.peer.disconnected)net.peer.disconnect();
+    }else if(data.type==='roster'&&state==='lobby'&&Array.isArray(data.seats)&&
       data.seats.length===TEAM_SIZE&&new Set(data.seats).size===TEAM_SIZE&&
       data.seats.every(id=>typeof id==='string'&&choices.includes(id))){
       seats.splice(TEAM_SIZE,TEAM_SIZE,...data.seats);
       net.ready=false;
-      networkStatus('好友已更新编队，等待对方准备。');
+      updateReadyStatus();
       boardSetup();
     }else if(data.type==='ready'&&state==='lobby'&&typeof data.ready==='boolean'){
       net.ready=data.ready;
-      networkStatus(net.ready?'好友已准备，可以开始。':'好友取消了准备。');
-      refresh();
+      if(net.matching&&net.hostReady&&net.ready)startMatch();
+      else{updateReadyStatus();refresh()}
     }else if(data.type==='shot'&&state==='aim'&&currentTeam()===1&&data.turn===turn&&
       data.counter===counter&&data.seat===selected&&canChoose(units[selected])&&
       Number.isFinite(data.angle)&&Math.abs(data.angle)<1e6&&Number.isFinite(data.force)&&
@@ -678,7 +747,13 @@ function receiveOnline(data){
   if(data.type!=='snapshot'||!['lobby','aim','motion','end'].includes(data.state)||
     !Object.hasOwn(stages,data.map)||!Array.isArray(data.units)||data.units.length!==seats.length||
     !Array.isArray(data.seats)||data.seats.length!==seats.length||
-    !data.units.every((u,index)=>u&&u.seat===index&&choices.includes(u.id))||
+    !data.units.every((u,index)=>u&&u.seat===index&&choices.includes(u.id)&&
+      [u.x,u.y,u.hp,u.max,u.vx,u.vy,u.attack].every(Number.isFinite))||
+    !data.seats.every(id=>choices.includes(id))||
+    !Array.isArray(data.effects)||data.effects.length>300||
+    ![data.turn,data.counter,data.chain].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    typeof data.message!=='string'||typeof data.skillNote!=='string'||
+    (data.extraSeat!==null&&!data.units[data.extraSeat])||
     !Number.isInteger(data.selected)||!data.units[data.selected]||
     (data.state==='motion'&&!data.units[data.activeSeat]))return;
 
@@ -689,6 +764,7 @@ function receiveOnline(data){
   active=data.activeSeat===null?null:units[data.activeSeat];
   stage=stages[data.map];$('map').value=data.map;
   net.ready=Boolean(data.ready);
+  net.hostReady=Boolean(data.hostReady);
   if(state!==priorState||turn!==priorTurn||counter!==priorShot||selected!==priorSeat){
     drag=null;net.shotPending=false;
     if(state==='aim')focusUnit(selected);
@@ -696,7 +772,9 @@ function receiveOnline(data){
   }
   if(state==='lobby'){
     seats.splice(0,seats.length,...data.seats);
-    net.status=net.ready?'已准备，等待蓝方房主开始。':'已连接。调整红方编队后点击准备。';
+    updateReadyStatus();
+  }else if(net.matching){
+    net.status=state==='end'?'对局已结束。':'已匹配 · 对战进行中';
   }
   if(!wasJoined||state!==priorState||turn!==priorTurn||state==='lobby')refresh();
   else{syncCards();renderStatus()}
@@ -724,20 +802,37 @@ function applyRosterChange(){
     units=makeUnits();
     transmit({type:'roster',seats:seats.slice(TEAM_SIZE)});
     refresh();
-  }else boardSetup();
+  }else{
+    if(net.matching){net.hostReady=false;updateReadyStatus()}
+    boardSetup();
+  }
+}
+function updateReadyStatus(){
+  if(net.matching){
+    net.status='已匹配 · 蓝方'+(net.hostReady?'已准备':'未准备')+' · 红方'+(net.ready?'已准备':'未准备');
+  }else if(guest()){
+    net.status=net.ready?'已准备，等待蓝方房主开始。':'已连接。调整红方编队后点击准备。';
+  }else if(net.open){
+    net.status=net.ready?'好友已准备，可以开始。':'等待好友准备。';
+  }
 }
 function onlineAction(){
   if(!net.open)return;
   if(state==='lobby'&&guest()){
     if(net.joined)transmit({type:'ready',ready:!net.ready});
+  }else if(state==='lobby'&&net.matching){
+    net.hostReady=!net.hostReady;
+    if(net.hostReady&&net.ready)startMatch();
+    else{updateReadyStatus();refresh()}
   }else if(state==='lobby'&&net.ready)startMatch();
   else if(state==='end'&&net.role==='host')resetOnlineLobby();
 }
 function resetOnlineLobby(){
-  net.ready=false;net.status='房间已连接，等待红方重新准备。';
+  net.ready=false;net.hostReady=false;updateReadyStatus();
   boardSetup();
 }
 function initOnline(){
+  $('quickMatch').onclick=startMatchSearch;
   $('createRoom').onclick=()=>connectRoom('host',newRoomCode());
   $('joinForm').onsubmit=event=>{
     event.preventDefault();
@@ -1233,7 +1328,7 @@ $('help').onclick=()=>dialog('对战手册',[
   '双方各选六台机体，前三台首发，后三台后备。一次发射结算完后，后备依序补入被击破的场位。击破对手的全部六台机体即获胜。',
   '双方面对同一场位轮流行动，先 1 号、再 2 号、最后 3 号，新一轮交换先手。只有带发射环的机体可操作。向后拉并松手发射，或用方向键瞄准、空格发射，P 暂停。',
   '撞敌以机体的当前攻击结算。点右侧任何角色可查看数值和技能。不同地图的规则显示在场地上方。',
-  '异地联机由蓝方创建房间，红方输入房间码加入并准备。双方可独立编队，蓝方选择地图并开始。'
+  '异地联机可在线匹配，双方准备后自动开始。也可以创建房间并邀请好友，房主选地图并开局。'
 ],[['回到游戏']]);
 $('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'音效开':'音效关';tone(510)};
 function point(e){
