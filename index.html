@@ -39,6 +39,11 @@
 <aside><div class="asideHead"><h2>出战编队</h2><span class="quiet" id="wins"></span></div><div class="actionArea"><label class="config">模式<select id="mode"><option value="local">玩家对玩家（同屏）</option><option value="solo">玩家对电脑</option><option value="online">异地双人联机</option></select></label><label class="config">难度<select id="level"><option value="normal">普通</option><option value="hard">困难</option></select></label><label class="config">地图<select id="map"></select></label><section id="onlinePanel" class="online-panel" aria-label="异地联机房间" hidden>
     <p id="onlineStatus" role="status"></p>
     <button id="quickMatch" class="primary" type="button">在线匹配</button>
+    <form id="directForm" class="room-row">
+      <input id="directInput" aria-label="游戏服务器 IP" placeholder="游戏服务器 IP:端口" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <button type="submit">IP 直连</button>
+    </form>
+    <button id="directConnect" type="button" hidden>连接本服务器</button>
     <button id="createRoom" type="button">创建房间</button>
     <form id="joinForm" class="room-row">
       <input id="roomInput" aria-label="好友房间码" placeholder="8 位房间码" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false">
@@ -90,27 +95,27 @@ const TAU = Math.PI * 2;
 const bounds = {left:44,right:956,top:151,bottom:577};
 const faces = {
   reimu:   ['博丽灵梦','灵符回春','灵梦主动撞敌时，使所有仍在场的友方各回复 4 生命。','#df646e','#513744',1.0],
-  marisa:  ['雾雨魔理沙','彗星再临','魔理沙击破敌人后获得一次额外发射，由她的玩家继续操控她。','#e2aa51','#e8c26b',.91],
-  cirno:   ['琪露诺','冰枪突刺','琪露诺每次出手，首个直接撞到的敌人承受 3 倍当前攻击的伤害。','#60c7e0','#8bd4e9',.94],
-  sakuya:  ['十六夜咲夜','终刻银刃','咲夜主动撞到当前生命低于 30 的敌人时直接击破，整场限 4 次。','#9298d4','#c4c9df',1.04],
+  marisa:  ['雾雨魔理沙','彗星再临','每次出手首次撞到友方机体，该友方获得一次额外发射。魔理沙击破敌人后，自己也获得一次额外发射。','#e2aa51','#e8c26b',.91],
+  cirno:   ['琪露诺','冰枪突刺','琪露诺每次出手，首个直接撞到的敌人承受 2 倍当前攻击的伤害。','#60c7e0','#8bd4e9',.94],
+  sakuya:  ['十六夜咲夜','终刻银刃','咲夜主动撞到当前生命低于 20 的敌人时直接击破，整场限 4 次。','#9298d4','#c4c9df',1.04],
   youmu:   ['魂魄妖梦','剑气相传','妖梦主动撞到友方时，使该搭档本场攻击 +3。再次相撞可继续叠加。','#75b49b','#ced8d9',.96],
-  suika:   ['伊吹萃香','鬼力举杯','每轮开始时，若萃香仍在场，所有在场友方本场攻击 +2。','#d49a78','#e4a06f',1.42],
+  suika:   ['伊吹萃香','鬼力举杯','每轮开始时，若萃香仍在场，所有在场友方机体本场攻击 +1，并回复 4 点生命。','#d49a78','#e4a06f',1.42],
   remilia: ['蕾米莉亚','红雾反击','受到敌方机体直接碰撞时，以自身当前攻击的 100% 反击。','#c77891','#a5a3d9',1.17],
   flandre: ['芙兰朵露','折翼突袭','主动发射首次撞敌造成 150% 攻击伤害，随后立即停下。困难为 200%。','#de9a77','#edca80',.90],
   meiling: ['红美铃','气功调息','美铃主动碰到友方时，为对方回复相当于自身当前攻击的生命。','#84af83','#ce7868',1.38],
-  alice: ['爱丽丝','人偶护阵','每次发射首次撞到友方时，为对方挡住下次至多 8 点伤害。','#df9cb6','#f3d485',1.02,'◇'],
+  alice: ['爱丽丝','镜像人偶','每次发射首次撞到敌方后，若场上没有自己的人偶，则复制其外形，获得目标生命上限的 35% 和爱丽丝攻击的 50%。人偶能碰撞，随爱丽丝退场。','#df9cb6','#f3d485',1.02,'◇'],
   yukari: ['八云紫','隙间留痕','主动发射首次撞到敌方后留下印记，使其下次受到的伤害额外增加 6 点。','#b197e8','#f3d58c',1.13,'◉'],
   aya: ['射命丸文','疾风掠影','起射速度提高 25%，首个直接撞到的敌方额外受到 4 点伤害。','#e8a28a','#494457',.87,'羽'],
   patchouli: ['帕秋莉','日曜日法术','发射时向最近的敌方射出光弹，造成 4 点伤害。','#bfa3ef','#8572b8',1.07,'☾'],
   sanae: ['东风谷早苗','祈愿清泉','每次发射首次撞到敌方后，为缺失生命最多的在场友方回复 8 点。','#96d6aa','#81b48a',1.01,'✚'],
-  reisen: ['铃仙','绯色幻视','主动发射首次撞到敌方后，使该机体下次发射速度降低 25%。','#e994ba','#b4a3d9',.93,'≈'],
-  mokou: ['藤原妹红','不熄余火','每场首次受到致命伤时不退场，恢复 16 点生命。','#e7887a','#e5dbe5',1.09,'炎'],
+  reisen: ['铃仙','绯色幻视','每次发射首次撞到友方机体时给对方护盾，抵挡下次最多 8 点伤害。首次撞敌仍使其下次发射减速 25%。','#e994ba','#b4a3d9',.93,'≈'],
+  mokou: ['藤原妹红','不熄余火','每场首次受到致命伤时不退场，恢复 22 点生命。','#e7887a','#e5dbe5',1.09,'炎'],
   kanako: ['八坂神奈子','御柱重击','质量较高，主动发射撞敌时额外造成 3 点伤害。','#e6aa83','#7e83c7',1.44,'柱'],
   nitori: ['河城荷取','水压改装','每次发射首次撞到友方时，使其本场攻击 +2，并沿碰撞方向推得更远。','#85cfd6','#76aac8',1.12,'⚙'],
   suwako: ['洩矢诹访子','越岸蛙跃','自己发射时，首次撞墙后使下一次直接撞敌额外造成 8 点伤害。','#d7c176','#e6cb81',.89,'↗'],
-  satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者的攻击降低 2 点，最低为 1。','#c4a1dc','#c99ac8',1.05,'眼'],
+  satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者攻击 −4（最低为 1），并反伤本次实际伤害的 50%（向下取整）。','#c4a1dc','#c99ac8',1.05,'眼'],
   koishi: ['古明地恋','无意识回旋','每次发射首次直接撞敌额外造成 6 点伤害。','#a4d7a6','#b8d3a1',.9,'♡'],
-  yuyuko: ['西行寺幽幽子','冥蝶回舞','每次亲自击破敌方时，回复自身 10 点生命。','#f0afc8','#dfa6bf',1.08,'蝶']
+  yuyuko: ['西行寺幽幽子','冥蝶回舞','每次亲自击破敌方机体时，回复自身 14 点生命。','#f0afc8','#dfa6bf',1.08,'蝶']
 };
 const presets = {
   "reimu": [
@@ -150,14 +155,14 @@ const presets = {
       "attack": 6,
       "hp": 60,
       "params": [
-        3
+        2
       ]
     },
     {
       "attack": 6,
       "hp": 60,
       "params": [
-        3
+        2
       ]
     }
   ],
@@ -166,7 +171,7 @@ const presets = {
       "attack": 8,
       "hp": 60,
       "params": [
-        30,
+        20,
         4
       ]
     },
@@ -174,7 +179,7 @@ const presets = {
       "attack": 8,
       "hp": 60,
       "params": [
-        30,
+        20,
         4
       ]
     }
@@ -200,14 +205,14 @@ const presets = {
       "attack": 6,
       "hp": 60,
       "params": [
-        2
+        1, 4
       ]
     },
     {
       "attack": 6,
       "hp": 60,
       "params": [
-        2
+        1, 4
       ]
     }
   ],
@@ -229,15 +234,15 @@ const presets = {
   ],
   "flandre": [
     {
-      "attack": 4,
-      "hp": 40,
+      "attack": 5,
+      "hp": 48,
       "params": [
         1.5
       ]
     },
     {
-      "attack": 6,
-      "hp": 50,
+      "attack": 7,
+      "hp": 55,
       "params": [
         2
       ]
@@ -262,8 +267,8 @@ const presets = {
 };
 const additionalStats = {
   alice:[6,64],yukari:[7,60],aya:[6,55],patchouli:[6,56],sanae:[7,60],
-  reisen:[7,58],mokou:[7,55],kanako:[7,72],nitori:[6,61],suwako:[7,57],
-  satori:[7,63],koishi:[8,54],yuyuko:[8,65]
+  reisen:[7,58],mokou:[9,66],kanako:[7,72],nitori:[6,61],suwako:[7,57],
+  satori:[7,63],koishi:[8,54],yuyuko:[9,70]
 };
 for(const [id,[attack,hp]] of Object.entries(additionalStats)){
   presets[id] = [{attack,hp,params:[]},{attack:attack+1,hp:hp+6,params:[]}];
@@ -285,15 +290,16 @@ const stages={
     terrain:[{kind:'moon',x:204,y:364,r:58},{kind:'moon',x:796,y:364,r:58},{kind:'stone',x:500,y:364,r:39}]}
 };
 let stage=stages.lake;
-let units=[], turn=0, selected=0, state='lobby', active=null, drag=null;
+let units=[], dolls=[], turn=0, selected=0, state='lobby', active=null, drag=null;
 let angle=0, force=.86, shotAge=0, aiWait=0, counter=0, chain=0, hard=false;
 let effects=[], sound=false, audio, message='', normalWins=0, hardWins=0;
 try { normalWins=Number(localStorage.getItem('gskDuelWins'))||0; hardWins=Number(localStorage.getItem('gskDuelHardWins'))||0; } catch {}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const side=u=>Math.floor(u.seat/TEAM_SIZE);
+const side=u=>Math.floor((u.ownerSeat??u.seat)/TEAM_SIZE);
 const allied=(a,b)=>side(a)===side(b);
-const live=()=>units.filter(u=>u.field!==null&&u.hp>0);
+const live=()=>[...units.filter(u=>u.field!==null&&u.hp>0),...dolls.filter(u=>u.hp>0)];
+const pieceName=u=>u.isDoll?'镜像人偶':faces[u.id][0];
 function polygon(c,points,color) {
   c.beginPath(); points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y)); c.closePath(); c.fillStyle=color;c.fill();
 }
@@ -420,9 +426,11 @@ function drawArena(time){
         for(let i=1;i<=3;i++)oval(ink,-dx*size*i/3,-dy*size*i/3,20-i*4,13-i*2,faces[u.id][3]+['66','44','22'][i-1]);
       }
     }
-    drawFace(ink,u.id,0,bob,60);
+    if(u.isDoll)ink.globalAlpha=.82;
+    drawFace(ink,u.id,0,bob,u.isDoll?43:60);
+    ink.globalAlpha=1;
     ink.textAlign='center';ink.font='bold 14px "Microsoft YaHei",sans-serif';
-    ink.lineWidth=3;ink.strokeStyle='#203546';let label=(side(u)===0?'蓝':'红')+(u.field+1)+' · '+faces[u.id][0];ink.strokeText(label,0,38);ink.fillStyle='#fff2dc';ink.fillText(label,0,38);
+    ink.lineWidth=3;ink.strokeStyle='#203546';let label=(side(u)===0?'蓝':'红')+(u.isDoll?'':u.field+1)+' · '+pieceName(u);ink.strokeText(label,0,38);ink.fillStyle='#fff2dc';ink.fillText(label,0,38);
     ink.fillStyle='#172a39';ink.fillRect(-22,42,44,4);ink.fillStyle=color;ink.fillRect(-22,42,44*u.hp/u.max,4);
     drawNumbers(u);ink.restore();
   }
@@ -509,17 +517,18 @@ function paintEffect(fx){
   ink.restore();
 }
 
-const ONLINE_VERSION = 1;
-const ROOM_PREFIX = 'gensokyo-collision-v1-';
-const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v1';
+const ONLINE_VERSION = 2;
+const ROOM_PREFIX = 'gensokyo-collision-v2-';
+const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v2';
 const roomPattern = /^[A-Z2-9]{8}$/;
 const net = {
   role:null, peer:null, connection:null, open:false, ready:false, joined:false,
   room:'', status:'在线匹配，或邀请好友对战。', timer:null, generation:0,
-  shotPending:false, snapshotAt:0, matching:false, searchEnds:0, hostReady:false
+  shotPending:false, snapshotAt:0, matching:false, searchEnds:0, hostReady:false, directSocket:null
 };
 const online=()=>$('mode').value==='online';
 const guest=()=>online()&&net.role==='guest';
+const directPage=()=>location.pathname==='/direct'&&['http:','https:'].includes(location.protocol);
 const localSide=()=>net.role==='host'?0:1;
 const canEditRoster=i=>state==='lobby'&&(!online()||
   (net.role!==null&&(!net.matching||net.joined)&&side(units[i])===localSide()));
@@ -536,6 +545,8 @@ function showNetwork(){
     ? (state==='end'?'对局已结束。':'已匹配 · 对战进行中')
     : net.status;
   $('quickMatch').hidden=busy;
+  $('directForm').hidden=busy||directPage();
+  $('directConnect').hidden=busy||!directPage();
   $('createRoom').hidden=busy;
   $('joinForm').hidden=busy;
   $('leaveRoom').hidden=!busy;
@@ -558,10 +569,12 @@ function closeNetwork(message='已离开房间。'){
   net.generation++;
   clearTimeout(net.timer);
   const oldPeer=net.peer;
+  const oldSocket=net.directSocket;
   Object.assign(net,{role:null,peer:null,connection:null,open:false,ready:false,
     joined:false,room:'',status:message,shotPending:false,snapshotAt:0,
-    matching:false,searchEnds:0,hostReady:false});
+    matching:false,searchEnds:0,hostReady:false,directSocket:null});
   oldPeer?.destroy();
+  oldSocket?.close();
   if($('modal').open)$('modal').close();
   boardSetup();
 }
@@ -716,7 +729,7 @@ function sendSnapshot(forceSend=false,now=performance.now()){
   // A congested data channel can skip intermediate movement snapshots.
   if(!forceSend&&(net.connection.dataChannel?.bufferedAmount||0)>65536)return;
   net.snapshotAt=now;
-  transmit({type:'snapshot',state,units,seats,turn,selected,extraSeat,activeSeat:active?.seat??null,
+  transmit({type:'snapshot',state,units,dolls,seats,turn,selected,extraSeat,activeSeat:active?.seat??null,
     counter,chain,message,skillNote,effects,map:$('map').value,ready:net.ready,hostReady:net.hostReady});
 }
 function receiveOnline(data){
@@ -749,6 +762,10 @@ function receiveOnline(data){
     !Array.isArray(data.seats)||data.seats.length!==seats.length||
     !data.units.every((u,index)=>u&&u.seat===index&&choices.includes(u.id)&&
       [u.x,u.y,u.hp,u.max,u.vx,u.vy,u.attack].every(Number.isFinite))||
+    !Array.isArray(data.dolls)||data.dolls.length>2||
+    !data.dolls.every(d=>d&&d.isDoll===true&&choices.includes(d.id)&&
+      Number.isInteger(d.ownerSeat)&&data.units[d.ownerSeat]?.id==='alice'&&
+      [d.x,d.y,d.r,d.vx,d.vy,d.hp,d.max,d.attack].every(Number.isFinite))||
     !data.seats.every(id=>choices.includes(id))||
     !Array.isArray(data.effects)||data.effects.length>300||
     ![data.turn,data.counter,data.chain].every(n=>Number.isSafeInteger(n)&&n>=0)||
@@ -760,7 +777,7 @@ function receiveOnline(data){
   const wasJoined=net.joined;
   const priorState=state, priorTurn=turn, priorShot=counter, priorSeat=selected;
   net.joined=true;
-  ({state,units,turn,selected,extraSeat,counter,chain,message,skillNote,effects}=data);
+  ({state,units,dolls,turn,selected,extraSeat,counter,chain,message,skillNote,effects}=data);
   active=data.activeSeat===null?null:units[data.activeSeat];
   stage=stages[data.map];$('map').value=data.map;
   net.ready=Boolean(data.ready);
@@ -831,8 +848,54 @@ function resetOnlineLobby(){
   net.ready=false;net.hostReady=false;updateReadyStatus();
   boardSetup();
 }
+function directUrl(input){
+  const text=input.trim();
+  if(!text)return;
+  let url;
+  try{url=new URL(/^https?:\/\//i.test(text)?text:'http://'+text)}catch{return}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||
+    !['/','/direct'].includes(url.pathname)||url.search||url.hash)return;
+  if(!url.port&&url.protocol==='http:')url.port='8081';
+  url.pathname='/direct';return url;
+}
+function connectDirect(){
+  if(net.role||!directPage())return;
+  const generation=++net.generation;
+  const url=new URL('/duel',location.href);
+  url.protocol=location.protocol==='https:'?'wss:':'ws:';
+  const socket=new WebSocket(url);
+  Object.assign(net,{role:'waiting',directSocket:socket,matching:true,status:'正在连接这台游戏服务器…'});
+  const fail=message=>{if(generation===net.generation)closeNetwork(message)};
+  net.timer=setTimeout(()=>fail('连接超时。请确认游戏服务器已启动。'),9000);
+  socket.addEventListener('message',event=>{
+    if(generation!==net.generation)return;
+    let data;
+    try{data=JSON.parse(event.data)}catch{return}
+    if(data.type==='direct-wait'){
+      clearTimeout(net.timer);
+      networkStatus('已连接，等待另一位玩家访问此地址并连接。');
+    }else if(data.type==='direct-pair'&&['host','guest'].includes(data.role)&&!net.open){
+      clearTimeout(net.timer);
+      Object.assign(net,{role:data.role,open:true,joined:data.role==='host',
+        connection:{get open(){return socket.readyState===WebSocket.OPEN},
+          get dataChannel(){return socket},send:packet=>socket.send(JSON.stringify(packet))}});
+      updateReadyStatus();refresh();
+    }else if(data.type==='direct-left')fail('对手已离开。你可以再次连接这台服务器。');
+    else if(net.open)receiveOnline(data);
+  });
+  socket.addEventListener('error',()=>fail('连不上游戏服务器，请检查 IP、端口和组网。'));
+  socket.addEventListener('close',()=>fail('与游戏服务器的连接已断开。'));
+  refresh();
+}
 function initOnline(){
   $('quickMatch').onclick=startMatchSearch;
+  $('directConnect').onclick=connectDirect;
+  $('directForm').onsubmit=event=>{
+    event.preventDefault();
+    const url=directUrl($('directInput').value);
+    if(!url){networkStatus('请输入运行本游戏服务的 IP 或网址，例如 192.168.1.10:8081。');return}
+    location.assign(url.href);
+  };
   $('createRoom').onclick=()=>connectRoom('host',newRoomCode());
   $('joinForm').onsubmit=event=>{
     event.preventDefault();
@@ -855,6 +918,9 @@ function initOnline(){
   if(roomPattern.test(invite||'')){
     $('mode').value='online';$('roomInput').value=invite;
     net.status='已填入邀请房间码，点击加入。';
+  }else if(directPage()){
+    $('mode').value='online';
+    net.status='双方打开同一服务器地址，再点「连接本服务器」。';
   }
 }
 
@@ -875,7 +941,7 @@ function makeUnits(){
 const roundNumber=()=>Math.floor(turn/ROUND_LENGTH);
 const currentTeam=()=>extraSeat===null?(turn+roundNumber())%2:side(units[extraSeat]);
 const fieldToAct=()=>Math.floor(turn%ROUND_LENGTH/2);
-const canChoose=u=>u.hp>0&&u.field!==null&&side(u)===currentTeam()&&
+const canChoose=u=>!u.isDoll&&u.hp>0&&u.field!==null&&side(u)===currentTeam()&&
   (extraSeat===null?u.field===fieldToAct():u.seat===extraSeat);
 const isHuman=()=>online()
   ? net.open&&net.joined&&currentTeam()===localSide()
@@ -899,8 +965,10 @@ function setTurn(){
     for(const unit of units){
       unit.attack=Math.max(1,unit.attack-(unit.windBonus||0));unit.windBonus=0;
     }
-    for(const suika of live().filter(u=>u.id==='suika')){
-      for(const ally of live().filter(u=>allied(u,suika)))boost(suika,ally,suika.params[0]);
+    for(const suika of live().filter(u=>!u.isDoll&&u.id==='suika')){
+      for(const ally of live().filter(u=>!u.isDoll&&allied(u,suika))){
+        boost(suika,ally,suika.params[0]);restore(suika,ally,suika.params[1]);
+      }
     }
   }
   focusUnit(live().find(canChoose).seat);
@@ -909,12 +977,12 @@ function setTurn(){
 function boardSetup(){
   extraSeat=null;extraQueue=[];vacancies=[];lastRound=-1;skillNote='';state='lobby';turn=0;drag=null;active=null;effects=[];hard=$('mode').value==='solo'&&$('level').value==='hard';
   stage=stages[$('map').value];
-  units=makeUnits();message='点角色查看技能，点右侧「换」调整编队。';
+  dolls=[];units=makeUnits();message='点角色查看技能，点右侧「换」调整编队。';
   refresh();
 }
 function startMatch(){
   extraSeat=null;extraQueue=[];vacancies=[];lastRound=-1;skillNote='';turn=0;counter=0;effects=[];hard=$('mode').value==='solo'&&$('level').value==='hard';units=makeUnits();
-  message='按住带发射环的机体向后拉，松开发射。按场位 1、2、3 轮转。';setTurn();arena.focus({preventScroll:true});
+  dolls=[];message='按住带发射环的机体向后拉，松开发射。按场位 1、2、3 轮转。';setTurn();arena.focus({preventScroll:true});
 }
 function decideAI(){
   const mine=live().filter(canChoose);
@@ -1005,45 +1073,71 @@ function restore(source,target,n){
   if(amount<=0||target.hp<=0)return;
   target.hp+=amount;skill(source,target,'heal','生命 +'+amount);float(target,'+'+amount,'#b5f5c6');
 }
-function hit(source,target,n){
-  if(target.hp<=0)return;
+function grantExtra(source,target,note){
+  if(target.hp<=0||target.isDoll)return;
+  extraQueue.push(target.seat);
+  skill(source,target,'extra',note);float(target,'再动','#ffe593');
+}
+function summonDoll(source,target){
+  if(dolls.some(doll=>doll.ownerSeat===source.seat&&doll.hp>0))return;
+  const radius=17,occupied=[...live(),...solidTerrain()];
+  for(let i=0;i<16;i++){
+    const heading=i*TAU/16;
+    const x=source.x+Math.cos(heading)*49,y=source.y+Math.sin(heading)*49;
+    if(x<bounds.left+radius||x>bounds.right-radius||y<bounds.top+radius||y>bounds.bottom-radius||
+      occupied.some(piece=>dist(piece,{x,y})<piece.r+radius+2))continue;
+    const max=Math.max(1,Math.round(target.max*.35)),attack=Math.max(1,Math.floor(source.attack*.5));
+    const doll={isDoll:true,id:target.id,ownerSeat:source.seat,seat:'doll-'+source.seat,x,y,
+      r:radius,mass:.65,hp:max,max,attack,base:attack,vx:0,vy:0};
+    dolls.push(doll);skill(source,doll,'launch','召出镜像人偶 · '+max+' 生命');
+    float(doll,'镜像人偶','#ffd4ee');
+    return;
+  }
+}
+function hit(source,target,n,healthLoss=false){
+  if(target.hp<=0||n<=0)return 0;
   let damage=Math.round(n);
-  if(target.marked){damage+=6;target.marked=false}
-  if(target.shield){
+  if(!healthLoss&&target.marked){damage+=6;target.marked=false}
+  if(!healthLoss&&target.shield){
     const absorbed=Math.min(damage,target.shield);
     damage-=absorbed;target.shield=0;
     skill(target,target,'buff','护盾抵消 '+absorbed);
   }
-  if(!damage)return;
-  if(target.id==='mokou'&&!target.revived&&damage>=target.hp){
-    target.revived=true;target.hp=16;
-    skill(target,target,'heal','余火重燃 · 16 生命');float(target,'重燃','#ffe1af');
-    return;
+  if(!damage)return 0;
+  if(!target.isDoll&&target.id==='mokou'&&!target.revived&&damage>=target.hp){
+    target.revived=true;target.hp=22;
+    skill(target,target,'heal','余火重燃 · 22 生命');float(target,'重燃','#ffe1af');
+    return damage;
   }
   const actual=Math.min(target.hp,damage);target.hp-=actual;
   float(target,'−'+actual,'#ffbc9f');chain++;
   visual(target.hp?'impact':'ko',source,target,target.hp?'#ffdc97':'#ff958e',target.hp?.35:.75);
-  message=faces[source.id][0]+'命中'+faces[target.id][0]+'　−'+actual;
+  message=pieceName(source)+'命中'+pieceName(target)+'　−'+actual;
   if(!target.hp){
     target.vx=target.vy=0;message+=' · 击破';
-    vacancies.push({team:side(target),field:target.field});
-    target.field=null;
-    if(source.id==='yuyuko')restore(source,source,10);
-    if(source.id==='marisa'&&source.hp>0){
-      extraQueue.push(source.seat);
-      skill(source,source,'extra','击破 · 再动');float(source,'再动','#ffe593');
+    if(!target.isDoll){
+      vacancies.push({team:side(target),field:target.field});
+      target.field=null;
+      for(const doll of dolls.filter(piece=>piece.ownerSeat===target.seat))doll.hp=0;
+      if(!source.isDoll&&source.id==='yuyuko')restore(source,source,14);
+      if(!source.isDoll&&source.id==='marisa')grantExtra(source,source,'击破 · 再动');
     }
   }
   renderStatus();
+  return actual;
 }
 function onContact(a,b){
   if(allied(a,b)){
     if(a!==active&&b!==active)return;
     const mate=a===active?b:a;
+    if(mate.isDoll)return;
     if(active.id==='youmu')boost(active,mate,active.params[0]);
     if(active.id==='meiling')restore(active,mate,active.attack*active.params[0]);
-    if(!active.allyUsed&&active.id==='alice'){
-      mate.shield=8;skill(active,mate,'buff','护盾 +8');float(mate,'护盾','#a5e8ff');
+    if(!active.allyUsed&&active.id==='marisa'){
+      grantExtra(active,mate,'友方获得一次额外发射');
+    }
+    if(!active.allyUsed&&active.id==='reisen'){
+      mate.shield=Math.max(mate.shield||0,8);skill(active,mate,'buff','获得 8 点护盾');float(mate,'护盾','#a5e8ff');
     }
     if(!active.allyUsed&&active.id==='nitori'){
       boost(active,mate,2);
@@ -1075,7 +1169,8 @@ function onContact(a,b){
     if(direct&&striker.ricochet){
       damage+=8;striker.ricochet=false;skill(striker,target,'impact','反弹追加 +8');
     }
-    hit(striker,target,damage);
+    const received=hit(striker,target,damage);
+    if(first&&striker.id==='alice'&&!target.isDoll)summonDoll(striker,target);
     if(first&&target.hp>0&&striker.id==='yukari'){
       target.marked=true;skill(striker,target,'buff','留下印记');float(target,'印记','#dec0ff');
     }
@@ -1086,16 +1181,18 @@ function onContact(a,b){
       const ally=live().filter(u=>allied(u,striker)).sort((a,b)=>(b.max-b.hp)-(a.max-a.hp))[0];
       if(ally)restore(striker,ally,8);
     }
-    if(target.id==='satori'&&target.hp>0&&!target.readMind){
-      target.readMind=true;const reduction=Math.min(2,striker.attack-1);
-      striker.attack-=reduction;skill(target,striker,'counter','攻击 −'+reduction);
+    if(!target.isDoll&&target.id==='satori'&&target.hp>0&&!target.readMind){
+      target.readMind=true;
+      const reduction=Math.min(4,striker.attack-1),backlash=Math.floor(received/2);
+      striker.attack-=reduction;skill(target,striker,'counter','攻击 −'+reduction+' · 反伤 '+backlash);
       float(striker,'攻 −'+reduction,'#dec0ff');
+      hit(target,striker,backlash,true);
     }
     if(direct)striker.firstContact=false;
     if(direct&&striker.id==='reimu'){
-      for(const ally of live().filter(u=>allied(u,striker)))restore(striker,ally,striker.params[0]);
+      for(const ally of live().filter(u=>!u.isDoll&&allied(u,striker)))restore(striker,ally,striker.params[0]);
     }
-    if(target.id==='remilia'){
+    if(!target.isDoll&&target.id==='remilia'){
       skill(target,striker,'counter','反击 '+target.attack);
       hit(target,striker,target.attack);
     }
@@ -1199,6 +1296,7 @@ function simulate(dt){
   if(sides.size<2){endMatch(sides.size ? side(remaining[0]) : null);return}
   if(shotAge>5||survivors.every(u=>Math.hypot(u.vx,u.vy)<23)){
     for(const u of survivors){u.vx=u.vy=0}
+    dolls=dolls.filter(u=>u.hp>0);
     if(!chain)message=faces[active.id][0]+'本次出手未造成伤害。';
     awardMoonAction();
     deployReserves();
