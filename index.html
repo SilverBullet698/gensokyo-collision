@@ -106,14 +106,14 @@ const faces = {
   alice: ['爱丽丝','镜像人偶','每次发射首次撞到敌方后，若场上没有自己的人偶，则复制其外形，获得目标生命上限的 35% 和爱丽丝攻击的 50%。人偶能碰撞，随爱丽丝退场。','#df9cb6','#f3d485',1.02,'◇'],
   yukari: ['八云紫','隙间留痕','主动发射首次撞到敌方后留下印记，使其下次受到的伤害额外增加 6 点。','#b197e8','#f3d58c',1.13,'◉'],
   aya: ['射命丸文','疾风掠影','起射速度提高 25%，首个直接撞到的敌方额外受到 4 点伤害。','#e8a28a','#494457',.87,'羽'],
-  patchouli: ['帕秋莉','日曜日法术','发射时向最近的敌方射出光弹，造成 4 点伤害。','#bfa3ef','#8572b8',1.07,'☾'],
+  patchouli: ['帕秋莉','五行秘术','每次发射随机触发一种效果。金：最近两台敌机各受 65% 攻击伤害。木：为缺血最多的友机增加 3 生命上限，回复 8 生命。水：在场友机获得 6 点护盾。火：最近一台敌机承受 150% 攻击伤害。土：自身本场攻击 +2。金、火伤害向上取整。','#bfa3ef','#8572b8',1.07,'☾'],
   sanae: ['东风谷早苗','祈愿清泉','每次发射首次撞到敌方后，为缺失生命最多的在场友方回复 8 点。','#96d6aa','#81b48a',1.01,'✚'],
   reisen: ['铃仙','绯色幻视','每次发射首次撞到友方机体时给对方护盾，抵挡下次最多 8 点伤害。首次撞敌仍使其下次发射减速 25%。','#e994ba','#b4a3d9',.93,'≈'],
   mokou: ['藤原妹红','不熄余火','每场首次受到致命伤时不退场，恢复 22 点生命。','#e7887a','#e5dbe5',1.09,'炎'],
   kanako: ['八坂神奈子','御柱重击','质量较高，主动发射撞敌时额外造成 3 点伤害。','#e6aa83','#7e83c7',1.44,'柱'],
   nitori: ['河城荷取','水压改装','每次发射首次撞到友方时，使其本场攻击 +2，并沿碰撞方向推得更远。','#85cfd6','#76aac8',1.12,'⚙'],
   suwako: ['洩矢诹访子','越岸蛙跃','自己发射时，首次撞墙后使下一次直接撞敌额外造成 8 点伤害。','#d7c176','#e6cb81',.89,'↗'],
-  satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者攻击 −4（最低为 1），并反伤本次实际伤害的 50%（向下取整）。','#c4a1dc','#c99ac8',1.05,'眼'],
+  satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者攻击 −4（最低为 1），并削减其生命上限，幅度为本次实际伤害的 50%（向下取整，最低剩 1 上限）。当前生命超过新上限时降到上限。','#c4a1dc','#c99ac8',1.05,'眼'],
   koishi: ['古明地恋','无意识回旋','每次发射首次直接撞敌额外造成 6 点伤害。','#a4d7a6','#b8d3a1',.9,'♡'],
   yuyuko: ['西行寺幽幽子','冥蝶散华','每次发射首次撞到敌方机体时，对目标周围 145 格内最近的至多两台其他敌机各造成自身攻击 50% 的伤害，向下取整。','#f0afc8','#dfa6bf',1.08,'蝶']
 };
@@ -266,7 +266,7 @@ const presets = {
   ]
 };
 const additionalStats = {
-  alice:[6,64],yukari:[7,60],aya:[6,55],patchouli:[6,56],sanae:[7,60],
+  alice:[6,64],yukari:[7,60],aya:[6,55],patchouli:[7,60],sanae:[7,60],
   reisen:[7,58],mokou:[9,66],kanako:[7,72],nitori:[6,61],suwako:[7,57],
   satori:[7,63],koishi:[8,54],yuyuko:[9,70]
 };
@@ -525,9 +525,9 @@ function paintEffect(fx){
   ink.restore();
 }
 
-const ONLINE_VERSION = 3;
-const ROOM_PREFIX = 'gensokyo-collision-v3-';
-const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v3';
+const ONLINE_VERSION = 4;
+const ROOM_PREFIX = 'gensokyo-collision-v4-';
+const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v4';
 const roomPattern = /^[A-Z2-9]{8}$/;
 const net = {
   role:null, peer:null, connection:null, open:false, ready:false, joined:false,
@@ -1057,10 +1057,7 @@ function fire(strength){
   visual('launch',u,u,faces[u.id][3],.36);
   u.vx=Math.cos(angle)*speed;u.vy=Math.sin(angle)*speed;
   message=faces[u.id][0]+'出击';
-  if(u.id==='patchouli'){
-    const enemy=nearest(u,live().filter(other=>!allied(u,other)));
-    if(enemy){skill(u,enemy,'ice','光弹 4 点伤害');hit(u,enemy,4)}
-  }
+  if(u.id==='patchouli')castElements(u);
   tone(430);refresh();
 }
 function float(u,text,color){effects.push({x:u.x,y:u.y-27,text,color,life:1.05})}
@@ -1080,6 +1077,38 @@ function restore(source,target,n){
   const amount=Math.min(n,target.max-target.hp);
   if(amount<=0||target.hp<=0)return;
   target.hp+=amount;skill(source,target,'heal','生命 +'+amount);float(target,'+'+amount,'#b5f5c6');
+}
+function castElements(source){
+  // Resolve the draw only on the host, then sync its effects with the board.
+  const element=Math.floor(Math.random()*5);
+  const pieces=live().filter(u=>!u.isDoll);
+  const friendly=pieces.filter(u=>allied(u,source));
+  const enemies=pieces.filter(u=>!allied(u,source)).sort((a,b)=>dist(source,a)-dist(source,b));
+  if(element===0||element===3){
+    const fire=element===3;
+    const damage=Math.ceil(source.attack*(fire?1.5:.65));
+    for(const enemy of enemies.slice(0,fire?1:2)){
+      skill(source,enemy,'ice',(fire?'火':'金')+' · '+damage+' 点伤害');
+      hit(source,enemy,damage);
+    }
+  }else if(element===1){
+    const ally=friendly.reduce((lowest,u)=>u.max-u.hp>lowest.max-lowest.hp?u:lowest,source);
+    ally.max+=3;
+    const healed=Math.min(8,ally.max-ally.hp);
+    ally.hp+=healed;
+    skill(source,ally,'heal','木 · 上限 +3，回复 '+healed);
+    float(ally,'上限 +3 · 生命 +'+healed,'#b5f5c6');
+  }else if(element===2){
+    for(const ally of friendly){
+      ally.shield=Math.max(ally.shield||0,6);
+      skill(source,ally,'buff','水 · 获得 6 点护盾');
+      float(ally,'水护盾','#a5e8ff');
+    }
+  }else{
+    source.attack+=2;
+    skill(source,source,'buff','土 · 攻击 +2');
+    float(source,'攻 +2','#ffe483');
+  }
 }
 function grantExtra(source,target,note){
   if(target.hp<=0||target.isDoll)return;
@@ -1102,11 +1131,11 @@ function summonDoll(source,target){
     return;
   }
 }
-function hit(source,target,n,healthLoss=false){
+function hit(source,target,n){
   if(target.hp<=0||n<=0)return 0;
   let damage=Math.round(n);
-  if(!healthLoss&&target.marked){damage+=6;target.marked=false}
-  if(!healthLoss&&target.shield){
+  if(target.marked){damage+=6;target.marked=false}
+  if(target.shield){
     const absorbed=Math.min(damage,target.shield);
     damage-=absorbed;target.shield=0;
     skill(target,target,'buff','护盾抵消 '+absorbed);
@@ -1205,10 +1234,11 @@ function onContact(a,b){
     }
     if(!target.isDoll&&target.id==='satori'&&target.hp>0&&!target.readMind){
       target.readMind=true;
-      const reduction=Math.min(4,striker.attack-1),backlash=Math.floor(received/2);
-      striker.attack-=reduction;skill(target,striker,'counter','攻击 −'+reduction+' · 反伤 '+backlash);
-      float(striker,'攻 −'+reduction,'#dec0ff');
-      hit(target,striker,backlash,true);
+      const reduction=Math.min(4,striker.attack-1);
+      const maxLoss=Math.min(striker.max-1,Math.floor(received/2));
+      striker.attack-=reduction;striker.max-=maxLoss;striker.hp=Math.min(striker.hp,striker.max);
+      skill(target,striker,'counter','攻击 −'+reduction+' · 生命上限 −'+maxLoss);
+      float(striker,'攻 −'+reduction+' · 上限 −'+maxLoss,'#dec0ff');
     }
     if(direct)striker.firstContact=false;
     if(!target.isDoll&&target.id==='remilia'){
