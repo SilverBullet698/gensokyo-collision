@@ -94,7 +94,7 @@ const arena = $('arena'), ink = arena.getContext('2d');
 const TAU = Math.PI * 2;
 const bounds = {left:44,right:956,top:151,bottom:577};
 const faces = {
-  reimu:   ['博丽灵梦','灵符回春','灵梦主动撞敌时，使所有仍在场的友方各回复 4 生命。','#df646e','#513744',1.0],
+  reimu:   ['博丽灵梦','御札护命','每次发射首次撞到友方机体时，使该机体的生命上限永久 +2，当前生命不变。','#df646e','#513744',1.0],
   marisa:  ['雾雨魔理沙','彗星再临','每次出手首次撞到友方机体，该友方获得一次额外发射。魔理沙击破敌人后，自己也获得一次额外发射。','#e2aa51','#e8c26b',.91],
   cirno:   ['琪露诺','冰枪突刺','琪露诺每次出手，首个直接撞到的敌人承受 2 倍当前攻击的伤害。','#60c7e0','#8bd4e9',.94],
   sakuya:  ['十六夜咲夜','终刻银刃','咲夜主动撞到当前生命低于 20 的敌人时直接击破，整场限 4 次。','#9298d4','#c4c9df',1.04],
@@ -115,7 +115,7 @@ const faces = {
   suwako: ['洩矢诹访子','越岸蛙跃','自己发射时，首次撞墙后使下一次直接撞敌额外造成 8 点伤害。','#d7c176','#e6cb81',.89,'↗'],
   satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者攻击 −4（最低为 1），并反伤本次实际伤害的 50%（向下取整）。','#c4a1dc','#c99ac8',1.05,'眼'],
   koishi: ['古明地恋','无意识回旋','每次发射首次直接撞敌额外造成 6 点伤害。','#a4d7a6','#b8d3a1',.9,'♡'],
-  yuyuko: ['西行寺幽幽子','冥蝶回舞','每次亲自击破敌方机体时，回复自身 14 点生命。','#f0afc8','#dfa6bf',1.08,'蝶']
+  yuyuko: ['西行寺幽幽子','冥蝶散华','每次发射首次撞到敌方机体时，对目标周围 145 格内最近的至多两台其他敌机各造成自身攻击 50% 的伤害，向下取整。','#f0afc8','#dfa6bf',1.08,'蝶']
 };
 const presets = {
   "reimu": [
@@ -123,14 +123,14 @@ const presets = {
       "attack": 8,
       "hp": 60,
       "params": [
-        4
+        2
       ]
     },
     {
       "attack": 8,
       "hp": 60,
       "params": [
-        4
+        2
       ]
     }
   ],
@@ -501,6 +501,14 @@ function paintEffect(fx){
   if(kind==='ice'||kind==='slash'||kind==='counter'){
     ink.translate(tx,ty);ink.rotate(kind==='slash'?-.65:kind==='counter'?.5:-1.1);
     for(let i=-1;i<=1;i++)polygon(ink,[[-48+p*23,i*10],[8,i*10-4],[50+p*12,i*10],[4,i*10+3]],color);
+  }else if(kind==='butterfly'){
+    for(let i=0;i<5;i++){
+      const flight=clamp(p*1.55-i*.09,0,1);
+      const bx=x+(tx-x)*flight,by=y+(ty-y)*flight-34*Math.sin(flight*Math.PI)+i*3-6;
+      const wings=3+3*Math.abs(Math.sin(p*31+i));
+      oval(ink,bx-wings*.7,by,wings,3,color);
+      oval(ink,bx+wings*.7,by,wings,3,color);
+    }
   }else if(kind==='heal'||kind==='buff'){
     line(ink,[[x,y],[x+(tx-x)*Math.min(1,p*4),y+(ty-y)*Math.min(1,p*4)]],color,2);
     for(let i=0;i<4;i++){
@@ -517,9 +525,9 @@ function paintEffect(fx){
   ink.restore();
 }
 
-const ONLINE_VERSION = 2;
-const ROOM_PREFIX = 'gensokyo-collision-v2-';
-const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v2';
+const ONLINE_VERSION = 3;
+const ROOM_PREFIX = 'gensokyo-collision-v3-';
+const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v3';
 const roomPattern = /^[A-Z2-9]{8}$/;
 const net = {
   role:null, peer:null, connection:null, open:false, ready:false, joined:false,
@@ -1119,7 +1127,6 @@ function hit(source,target,n,healthLoss=false){
       vacancies.push({team:side(target),field:target.field});
       target.field=null;
       for(const doll of dolls.filter(piece=>piece.ownerSeat===target.seat))doll.hp=0;
-      if(!source.isDoll&&source.id==='yuyuko')restore(source,source,14);
       if(!source.isDoll&&source.id==='marisa')grantExtra(source,source,'击破 · 再动');
     }
   }
@@ -1133,6 +1140,12 @@ function onContact(a,b){
     if(mate.isDoll)return;
     if(active.id==='youmu')boost(active,mate,active.params[0]);
     if(active.id==='meiling')restore(active,mate,active.attack*active.params[0]);
+    if(!active.allyUsed&&active.id==='reimu'){
+      const extra=active.params[0];
+      mate.max+=extra;
+      skill(active,mate,'buff','生命上限 +'+extra);
+      float(mate,'生命上限 +'+extra,'#b5f5c6');
+    }
     if(!active.allyUsed&&active.id==='marisa'){
       grantExtra(active,mate,'友方获得一次额外发射');
     }
@@ -1170,6 +1183,15 @@ function onContact(a,b){
       damage+=8;striker.ricochet=false;skill(striker,target,'impact','反弹追加 +8');
     }
     const received=hit(striker,target,damage);
+    if(first&&striker.id==='yuyuko'&&!target.isDoll){
+      const nearby=live().filter(u=>u!==target&&!u.isDoll&&!allied(u,striker)&&dist(u,target)<=145)
+        .sort((a,b)=>dist(a,target)-dist(b,target)).slice(0,2);
+      const butterflyDamage=Math.floor(striker.attack/2);
+      for(const enemy of nearby){
+        skill(striker,enemy,'butterfly','冥蝶追击 '+butterflyDamage);
+        hit(striker,enemy,butterflyDamage);
+      }
+    }
     if(first&&striker.id==='alice'&&!target.isDoll)summonDoll(striker,target);
     if(first&&target.hp>0&&striker.id==='yukari'){
       target.marked=true;skill(striker,target,'buff','留下印记');float(target,'印记','#dec0ff');
@@ -1189,9 +1211,6 @@ function onContact(a,b){
       hit(target,striker,backlash,true);
     }
     if(direct)striker.firstContact=false;
-    if(direct&&striker.id==='reimu'){
-      for(const ally of live().filter(u=>!u.isDoll&&allied(u,striker)))restore(striker,ally,striker.params[0]);
-    }
     if(!target.isDoll&&target.id==='remilia'){
       skill(target,striker,'counter','反击 '+target.attack);
       hit(target,striker,target.attack);
