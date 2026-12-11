@@ -114,7 +114,7 @@ const faces = {
   nitori: ['河城荷取','水压改装','每次发射首次撞到友方时，使其本场攻击 +2，并沿碰撞方向推得更远。','#85cfd6','#76aac8',1.12,'⚙'],
   suwako: ['洩矢诹访子','越岸蛙跃','自己发射时，首次撞墙后使下一次直接撞敌额外造成 8 点伤害。','#d7c176','#e6cb81',.89,'↗'],
   satori: ['古明地觉','读心反制','每次敌方发射首次撞到自己时，使撞击者攻击 −4（最低为 1），并削减其生命上限，幅度为本次实际伤害的 50%（向下取整，最低剩 1 上限）。当前生命超过新上限时降到上限。','#c4a1dc','#c99ac8',1.05,'眼'],
-  koishi: ['古明地恋','无意识回旋','每次发射首次直接撞敌额外造成 6 点伤害。','#a4d7a6','#b8d3a1',.9,'♡'],
+  koishi: ['古明地恋','无意识穿行','每次发射首次直接撞敌时，造成一次普通碰撞伤害，然后穿过目标继续滑行。穿行时双方不交换冲量，后续撞击照常反弹。','#a4d7a6','#b8d3a1',.9,'♡'],
   yuyuko: ['西行寺幽幽子','冥蝶散华','每次发射首次撞到敌方机体时，对目标周围 145 格内最近的至多两台其他敌机各造成自身攻击 50% 的伤害，向下取整。','#f0afc8','#dfa6bf',1.08,'蝶']
 };
 const presets = {
@@ -427,6 +427,7 @@ function drawArena(time){
       }
     }
     if(u.isDoll)ink.globalAlpha=.82;
+    if(u===active&&u.phaseTarget!=null)ink.globalAlpha=.64;
     drawFace(ink,u.id,0,bob,u.isDoll?43:60);
     ink.globalAlpha=1;
     ink.textAlign='center';ink.font='bold 14px "Microsoft YaHei",sans-serif';
@@ -525,9 +526,9 @@ function paintEffect(fx){
   ink.restore();
 }
 
-const ONLINE_VERSION = 4;
-const ROOM_PREFIX = 'gensokyo-collision-v4-';
-const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v4';
+const ONLINE_VERSION = 5;
+const ROOM_PREFIX = 'gensokyo-collision-v5-';
+const MATCH_PEER_ID = 'gensokyo-collision-silverbullet698-match-v5';
 const roomPattern = /^[A-Z2-9]{8}$/;
 const net = {
   role:null, peer:null, connection:null, open:false, ready:false, joined:false,
@@ -1049,7 +1050,7 @@ function tone(freq){
 function fire(strength){
   if(state!=='aim'||!canChoose(units[selected]))return;
   const u=units[selected];active=u;shotAge=0;counter++;state='motion';drag=null;
-  u.firstContact=true;
+  u.firstContact=true;u.phaseTarget=null;
   u.allyUsed=false;u.ricochet=false;u.wallUsed=false;
   for(const piece of live())piece.readMind=false;
   const slowed=u.slowed;u.slowed=false;
@@ -1201,9 +1202,8 @@ function onContact(a,b){
       skill(striker,target,'slash','直接击破 · '+striker.executions+'/'+striker.params[1]);
     }
     const first=direct&&striker.firstContact;
-    if(first&&(striker.id==='aya'||striker.id==='koishi')){
-      const bonus=striker.id==='aya'?4:6;
-      damage+=bonus;skill(striker,target,'slash','额外伤害 +'+bonus);
+    if(first&&striker.id==='aya'){
+      damage+=4;skill(striker,target,'slash','额外伤害 +4');
     }
     if(direct&&striker.id==='kanako'){
       damage+=3;skill(striker,target,'impact','重击 +3');
@@ -1297,11 +1297,22 @@ function awardMoonAction(){
 }
 function collide(a,b){
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),over=a.r+b.r-len;
+  const target=a===active?b:b===active?a:null;
+  if(target&&active.phaseTarget===target.seat){
+    if(over<=0)active.phaseTarget=null;
+    return;
+  }
   if(over<=0)return;
   const nx=len?dx/len:1,ny=len?dy/len:0,ia=1/a.mass,ib=1/b.mass;
+  const impact=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;
+  if(impact>78&&target&&active.id==='koishi'&&active.firstContact&&!allied(active,target)){
+    active.phaseTarget=target.seat;
+    skill(active,target,'extra','穿过 '+pieceName(target));onContact(a,b);
+    return;
+  }
   a.x-=nx*over*ia/(ia+ib);a.y-=ny*over*ia/(ia+ib);
   b.x+=nx*over*ib/(ia+ib);b.y+=ny*over*ib/(ia+ib);
-  const impact=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(impact<=0)return;
+  if(impact<=0)return;
   const impulse=1.84*impact/(ia+ib);
   a.vx-=impulse*nx*ia;a.vy-=impulse*ny*ia;b.vx+=impulse*nx*ib;b.vy+=impulse*ny*ib;
   if(impact>78)onContact(a,b);
@@ -1340,6 +1351,7 @@ function simulate(dt){
   for(let i=0;i<moving.length;i++)for(let j=i+1;j<moving.length;j++){
     if(moving[i].hp>0&&moving[j].hp>0)collide(moving[i],moving[j]);
   }
+  if(active.phaseTarget!=null&&!moving.some(u=>u.hp>0&&u.seat===active.phaseTarget))active.phaseTarget=null;
   const survivors=live(), remaining=units.filter(u=>u.hp>0);
   const sides=new Set(remaining.map(side));
   if(sides.size<2){endMatch(sides.size ? side(remaining[0]) : null);return}
